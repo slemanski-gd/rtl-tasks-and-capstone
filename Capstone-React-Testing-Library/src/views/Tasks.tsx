@@ -5,6 +5,8 @@ import { Task } from "../types/Task";
 import { Project } from "../types/Project";
 import AddTaskForm from "../components/AddTaskForm";
 
+const DAY_IN_MS = 24 * 60 * 60 * 1000;
+
 function TaskList() {
   const { id } = useParams<{ id: string }>();
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -86,13 +88,37 @@ function TaskList() {
       return a.title.localeCompare(b.title);
     } else if (sortKey === "dueDate") {
       return new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime();
+    } else if (
+      sortKey === "priority" &&
+      a.priority !== undefined &&
+      b.priority !== undefined
+    ) {
+      return b.priority - a.priority;
     }
     return 0;
   });
 
+  const dueDateLabel = (dueDate: string | Date) => {
+    const date = new Date(dueDate);
+    return date <= new Date(Date.now() + DAY_IN_MS) ? (
+      <span>Due soon</span>
+    ) : (
+      <span>Due later</span>
+    );
+  };
+
+  const getProgressInPercent = () => {
+    if (tasks.length === 0) return 0;
+    const completedTasks = tasks.filter((task) => task.completed).length;
+    return Math.round((completedTasks / tasks.length) * 100);
+  };
+
   return (
     <div>
       <h2>Tasks for Project: {project ? project.name : "Loading..."}</h2>
+      <div className="progress-bar" data-testid="task-progress-bar">
+        {getProgressInPercent() + "% Completed"}
+      </div>
       <div>
         <label>Search: </label>
         <input
@@ -122,6 +148,7 @@ function TaskList() {
         >
           <option value="title">Title</option>
           <option value="dueDate">Due Date</option>
+          <option value="priority">Priority</option>
         </select>
       </div>
 
@@ -130,6 +157,9 @@ function TaskList() {
         {sortedTasks.map((task) => (
           <li key={task.id}>
             <p>{task.title}</p>
+            <p data-testid={`due-date-label-${task.id}`}>
+              {dueDateLabel(task.dueDate)}
+            </p>
             <p>{task.description}</p>
             <p data-testid={`completed-status-${task.id}`}>
               Status: {task.completed ? "Completed" : "Pending"}

@@ -1,7 +1,6 @@
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import SignUp from "../../views/SignUp";
-import userEvent from "@testing-library/user-event";
 
 jest.mock("../../hooks/useAuth", () => ({
   useAuth: jest.fn(),

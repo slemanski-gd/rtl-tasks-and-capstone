@@ -1,10 +1,9 @@
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import Tasks from "../../views/Tasks";
 import { render, screen, waitFor } from "@testing-library/react";
-import TaskList from "../../views/Tasks";
 import axios from "axios";
-import { wait } from "@testing-library/user-event/dist/utils";
 import userEvent from "@testing-library/user-event";
+import { Priority } from "../../types/Priority";
 
 jest.mock("axios");
 const mockedAxios = axios as jest.Mocked<typeof axios>;
@@ -63,6 +62,37 @@ describe("Tasks View", () => {
       description: "Third task description",
       dueDate: "2024-06-01",
       completed: false,
+    },
+  ];
+
+  const tasksWithPriorities = [
+    {
+      id: 1,
+      projectId: 1,
+      title: "Medium Priority Task",
+      description: "This is a medium priority task",
+      dueDate: "2024-06-15",
+      completed: false,
+      priority: Priority.MEDIUM,
+    },
+    {
+      id: 2,
+      projectId: 1,
+      title: "High Priority Task",
+      description: "This is a high priority task",
+      dueDate: "2024-06-10",
+      completed: false,
+      priority: Priority.HIGH,
+    },
+
+    {
+      id: 3,
+      projectId: 1,
+      title: "Low Priority Task",
+      description: "This is a low priority task",
+      dueDate: "2024-06-20",
+      completed: false,
+      priority: Priority.LOW,
     },
   ];
 
@@ -237,5 +267,102 @@ describe("Tasks View", () => {
     expect(taskItems[0]).toHaveTextContent("cc task");
     expect(taskItems[1]).toHaveTextContent("bb task");
     expect(taskItems[2]).toHaveTextContent("aa task");
+  });
+
+  // TDD for Task Prioritization
+  it("displays tasks sorted by priority", async () => {
+    mockedAxios.get.mockImplementation((url) => {
+      if (url === "http://localhost:3001/projects/1") {
+        return Promise.resolve({ data: mockProject });
+      }
+      if (url === "http://localhost:3001/tasks?projectId=1") {
+        return Promise.resolve({ data: tasksWithPriorities });
+      }
+      return Promise.reject(new Error("not found"));
+    });
+    renderTasks();
+
+    const sortSelect = screen.getByTestId("sort-select");
+    await userEvent.selectOptions(sortSelect, "priority");
+
+    const taskItems = await screen.findAllByRole("listitem");
+
+    expect(taskItems[0]).toHaveTextContent("High Priority Task");
+    expect(taskItems[1]).toHaveTextContent("Medium Priority Task");
+    expect(taskItems[2]).toHaveTextContent("Low Priority Task");
+  });
+
+  // TDD for Due Date Reminder
+  it("highlights tasks nearing due date", async () => {
+    const today = new Date();
+    const tomorrow = new Date(today);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const dayAfterTomorrow = new Date(today);
+    dayAfterTomorrow.setDate(dayAfterTomorrow.getDate() + 2);
+
+    const tasksWithDueDates = [
+      {
+        id: 1,
+        projectId: 1,
+        title: "Task Due Tomorrow",
+        description: "This task is due tomorrow",
+        dueDate: tomorrow.toISOString().split("T")[0],
+        completed: false,
+      },
+      {
+        id: 2,
+        projectId: 1,
+        title: "Task Due Later",
+        description: "This task is due later",
+        dueDate: dayAfterTomorrow.toISOString().split("T")[0],
+        completed: false,
+      },
+    ];
+
+    mockedAxios.get.mockImplementation((url) => {
+      if (url === "http://localhost:3001/projects/1") {
+        return Promise.resolve({ data: mockProject });
+      }
+      if (url === "http://localhost:3001/tasks?projectId=1") {
+        return Promise.resolve({ data: tasksWithDueDates });
+      }
+      return Promise.reject(new Error("not found"));
+    });
+    renderTasks();
+
+    const task1Label = await screen.findByTestId("due-date-label-1");
+    const task2Label = await screen.findByTestId("due-date-label-2");
+
+    expect(task1Label).toHaveTextContent("Due soon");
+    expect(task2Label).toHaveTextContent("Due later");
+  });
+
+  // TDD for Task Progress Bar
+  it("displays correct task completion progress", async () => {
+    mockedAxios.get.mockImplementation((url) => {
+      if (url === "http://localhost:3001/projects/1") {
+        return Promise.resolve({ data: mockProject });
+      }
+      if (url === "http://localhost:3001/tasks?projectId=1") {
+        return Promise.resolve({ data: mockTasks });
+      }
+      return Promise.reject(new Error("not found"));
+    });
+    renderTasks();
+
+    const progressBar = await screen.findByTestId("task-progress-bar");
+    const taskButton1 = await screen.findByTestId("complete-button-1");
+    const taskButton2 = await screen.findByTestId("complete-button-2");
+
+    expect(progressBar).toHaveTextContent("50% Completed");
+
+    userEvent.click(taskButton1);
+    await waitFor(() =>
+      expect(progressBar).toHaveTextContent("100% Completed")
+    );
+
+    userEvent.click(taskButton1);
+    userEvent.click(taskButton2);
+    await waitFor(() => expect(progressBar).toHaveTextContent("0% Completed"));
   });
 });
